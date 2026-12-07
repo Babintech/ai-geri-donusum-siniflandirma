@@ -12,9 +12,15 @@ import streamlit as st
 
 from src.inference.classifier import (
     DEFAULT_CLASS_NAMES,
+    ImageValidationError,
+    MAX_IMAGE_PIXELS,
+    MAX_UPLOAD_BYTES,
     WasteClassifier,
+    load_uploaded_image,
     resolve_model_path,
 )
+
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 
 APP_DIR = Path(__file__).resolve().parent
 MODEL_PATH = resolve_model_path(base_dir=APP_DIR)
@@ -76,15 +82,24 @@ def main() -> None:
     uploaded_file = st.file_uploader(
         "Upload a waste image (JPG, JPEG, or PNG)",
         type=["jpg", "jpeg", "png"],
+        help="Maximum file size: 10 MB; maximum resolution: 25 MP.",
     )
 
     if uploaded_file is None:
         return
 
     try:
-        image = Image.open(uploaded_file)
-        image.load()
-    except (UnidentifiedImageError, OSError) as exc:
+        image = load_uploaded_image(
+            uploaded_file,
+            max_bytes=MAX_UPLOAD_BYTES,
+            max_pixels=MAX_IMAGE_PIXELS,
+        )
+    except (
+        ImageValidationError,
+        Image.DecompressionBombError,
+        UnidentifiedImageError,
+        OSError,
+    ) as exc:
         st.error(f"Could not read the uploaded image: {exc}")
         return
 

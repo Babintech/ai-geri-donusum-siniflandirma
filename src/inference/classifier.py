@@ -8,13 +8,15 @@ local inference.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+import io
 import os
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, BinaryIO, Sequence
+import warnings
 import zipfile
 
 import numpy as np
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 # Alphabetical order matching the training directory layout:
 # ['cardboard', 'glass', 'metal', 'paper', 'plastic', 'trash']
@@ -28,6 +30,143 @@ DEFAULT_CLASS_NAMES: list[str] = [
 ]
 
 DEFAULT_MODEL_FILENAME = "akilli_kutu_model.keras"
+
+# Hard upload and image decoding limits to mitigate memory exhaustion
+# and decompression bomb attacks.
+MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024  # 10 MiB
+MAX_IMAGE_PIXELS: int = 25_000_000  # 25 MP
+ALLOWED_IMAGE_FORMATS: frozenset[str] = frozenset({"JPEG", "PNG"})
+
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+
+
+class ImageValidationError(ValueError):
+    """Raised when an uploaded image fails size, pixel, or format guards."""
+
+
+def _read_bounded_bytes(
+    source: bytes | bytearray | BinaryIO,
+    max_bytes: int,
+) -> bytes:
+    """Read at most ``max_bytes`` from a byte buffer or binary stream."""
+    if max_bytes <= 0:
+        raise ValueError("max_bytes must be a positive integer.")
+
+    max_mb = max_bytes / (1024 * 1024)
+    size_error = (
+        f"Uploaded file exceeds the maximum allowed size of "
+        f"{max_mb:.1f} MB."
+    )
+
+    if isinstance(source, (bytes, bytearray)):
+        if len(source) == 0:
+            raise ImageValidationError("Uploaded file is empty.")
+        if len(source) > max_bytes:
+            raise ImageValidationError(size_error)
+        return bytes(source)
+
+    reported_size = getattr(source, "size", None)
+    if isinstance(reported_size, int) and reported_size > max_bytes:
+        raise ImageValidationError(size_error)
+
+    try:
+        source.seek(0)
+    except (AttributeError, OSError, io.UnsupportedOperation):
+        pass
+
+    raw_bytes = source.read(max_bytes + 1)
+    if not isinstance(raw_bytes, (bytes, bytearray)):
+        raise ImageValidationError(
+            "Uploaded file could not be read as binary image data."
+        )
+    if len(raw_bytes) == 0:
+        raise ImageValidationError("Uploaded file is empty.")
+    if len(raw_bytes) > max_bytes:
+        raise ImageValidationError(size_error)
+    return bytes(raw_bytes)
+
+
+def load_uploaded_image(
+    source: bytes | bytearray | BinaryIO,
+    *,
+    max_bytes: int = MAX_UPLOAD_BYTES,
+    max_pixels: int = MAX_IMAGE_PIXELS,
+    allowed_formats: frozenset[str] | None = ALLOWED_IMAGE_FORMATS,
+) -> Image.Image:
+    """Validate and decode an uploaded image safely.
+
+    Enforces a hard byte-size cap before decoding, restricts decoded pixel
+    count to prevent decompression bombs, verifies image format, and loads
+    pixel data eagerly to surface corrupt or truncated files cleanly.
+
+    Args:
+        source: Raw image bytes or binary file-like object (e.g., Streamlit
+            ``UploadedFile``).
+        max_bytes: Maximum accepted file size in bytes.
+        max_pixels: Maximum accepted ``width * height`` pixel count.
+        allowed_formats: Optional set of permitted Pillow format names
+            (defaults to ``{"JPEG", "PNG"}``).
+
+    Returns:
+        Decoded ``PIL.Image.Image`` instance.
+
+    Raises:
+        ImageValidationError: If the upload is empty, oversized, exceeds
+            pixel limits, has an unsupported format, or is corrupted.
+    """
+    if max_pixels <= 0:
+        raise ValueError("max_pixels must be a positive integer.")
+
+    raw_bytes = _read_bounded_bytes(source, max_bytes=max_bytes)
+
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            image = Image.open(io.BytesIO(raw_bytes))
+    except (
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+    ) as exc:
+        raise ImageValidationError(
+            f"Uploaded image exceeds the maximum allowed limit of "
+            f"{max_pixels:,} pixels."
+        ) from exc
+    except (UnidentifiedImageError, OSError, SyntaxError, ValueError) as exc:
+        raise ImageValidationError(
+            "Uploaded file is not a valid or supported image."
+        ) from exc
+
+    if allowed_formats is not None and image.format not in allowed_formats:
+        fmt = image.format or "unknown"
+        image.close()
+        allowed = ", ".join(sorted(allowed_formats))
+        raise ImageValidationError(
+            f"Unsupported image format '{fmt}'. Supported formats: {allowed}."
+        )
+
+    width, height = image.size
+    if width <= 0 or height <= 0 or (width * height) > max_pixels:
+        image.close()
+        raise ImageValidationError(
+            f"Uploaded image resolution ({width}x{height}) exceeds the "
+            f"maximum allowed limit of {max_pixels:,} pixels."
+        )
+
+    try:
+        image.load()
+    except Image.DecompressionBombError as exc:
+        image.close()
+        raise ImageValidationError(
+            f"Uploaded image exceeds the maximum allowed limit of "
+            f"{max_pixels:,} pixels."
+        ) from exc
+    except (UnidentifiedImageError, OSError, SyntaxError, ValueError) as exc:
+        image.close()
+        raise ImageValidationError(
+            "Uploaded image file is corrupted or truncated."
+        ) from exc
+
+    return image
 
 
 def resolve_model_path(
@@ -191,7 +330,7 @@ class WasteClassifier(BaseClassifier):
                 "with 'pip install -r requirements.txt'."
             ) from exc
 
-        return tf.keras.models.load_model(str(model_file))
+        return tf.keras.models.load_model(str(model_file), safe_mode=True)
 
     def load_model(self, model_path: str | Path) -> None:
         """Validate and load a Keras 3 ``.keras`` archive from disk.
@@ -231,6 +370,13 @@ class WasteClassifier(BaseClassifier):
             Float32 NumPy array of shape ``(1, height, width, 3)`` with
             values in ``[0.0, 1.0]``.
         """
+        width, height = image.size
+        if width <= 0 or height <= 0 or (width * height) > MAX_IMAGE_PIXELS:
+            raise ImageValidationError(
+                f"Image resolution ({width}x{height}) exceeds the maximum "
+                f"allowed limit of {MAX_IMAGE_PIXELS:,} pixels."
+            )
+
         if image.mode != "RGB":
             image = image.convert("RGB")
 
