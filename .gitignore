@@ -65,6 +65,9 @@ htmlcov/
 .keras/
 tf_logs/
 
+# Local downloaded datasets (fetched from Kaggle via scripts/download_dataset.py)
+dataset/
+
 # Archives & temporary files
 *.zip
 *.tar.gz

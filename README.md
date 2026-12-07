@@ -100,11 +100,19 @@ Dense(6, activation="softmax")
 
 ## Dataset & Preprocessing
 
-The training notebook (`final_project_recyle.ipynb`) combines three Kaggle garbage-classification datasets with locally captured photos from Google Drive, removes backgrounds with `rembg`, composites items onto a solid black background (`#000000`), and caps each class folder at up to 1,500 images (`224x224` JPEGs).
+The curated, **MD5-deduplicated** dataset (`2,605` unique `224x224` solid-black-background RGB images across 6 classes, MIT License) is hosted on Kaggle instead of committed to Git:
 
-During training, `ImageDataGenerator` applies `rescale=1./255` and geometric augmentation (rotation, shift, shear, zoom, horizontal flip) with `fill_mode="constant"` and `cval=0` to preserve the black background.
+- **Kaggle Dataset:** [efecankara/smart-bin-waste-classification](https://www.kaggle.com/datasets/efecankara/smart-bin-waste-classification)
+- **Leakage-Free EDA & Baseline Notebook:** [smart-bin-waste-classification-notebook](https://www.kaggle.com/code/efecankara/smart-bin-waste-classification-notebook)
 
-See [data/README.md](data/README.md) for per-class image counts, source details, duplicate observations, and third-party licensing caveats.
+Download locally for retraining or experiments:
+
+```bash
+pip install kagglehub
+python scripts/download_dataset.py --output dataset
+```
+
+The dataset combines 2,521 `rembg` black-background preprocessed images derived from **TrashNet** (Gary Thung & Mindy Yang, [MIT License](https://github.com/garythung/trashnet)) with 84 original enclosed-chamber metal photos captured by Babintech. See [data/README.md](data/README.md) for full provenance, per-class counts, and deduplication notes.
 
 ## Evaluation & Known Limitations
 
@@ -114,7 +122,7 @@ See [data/README.md](data/README.md) for per-class image counts, source details,
   - Trained specifically for a dark/black bin chamber with controlled lighting; cluttered or bright backgrounds degrade accuracy.
   - Multi-material or occluded waste items are harder to classify reliably.
   - The six classes do not cover all real-world waste streams (e.g., organic waste, e-waste, textiles).
-  - The committed `dataset/` directory contains cross-source duplicate images across Kaggle mirrors (documented in [data/README.md](data/README.md)), which can inflate validation scores under random splits.
+  - The bundled `model/akilli_kutu_model.keras` artifact was trained in the original capstone notebook prior to dataset deduplication; for leakage-free retraining and benchmarking, use the deduplicated [Kaggle dataset](https://www.kaggle.com/datasets/efecankara/smart-bin-waste-classification) and [starter notebook](https://www.kaggle.com/code/efecankara/smart-bin-waste-classification-notebook).
 
 ## Testing & Development
 
@@ -143,9 +151,10 @@ python -m pytest tests/ -v
 ├── model/
 │   └── akilli_kutu_model.keras              # Trained MobileNetV2 Keras 3 model (~24 MB)
 ├── data/
-│   └── README.md                            # Dataset documentation, counts, and caveats
-├── dataset/                                 # Preprocessed black-background training images (6 classes)
-├── final_project_recyle.ipynb               # Google Colab training and evaluation notebook
+│   └── README.md                            # Kaggle dataset links, provenance, and counts
+├── scripts/
+│   └── download_dataset.py                  # One-command Kaggle dataset downloader (kagglehub)
+├── final_project_recyle.ipynb               # Historical Google Colab capstone notebook
 ├── akilli_kutu_model_computation_graph.png  # Exported model layer graph
 ├── requirements.txt                         # Local runtime dependencies (Streamlit + TensorFlow)
 ├── requirements-dev.txt                     # Lightweight test and lint dependencies

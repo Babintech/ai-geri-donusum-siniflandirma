@@ -1,44 +1,40 @@
 # Dataset Documentation
 
-## Sources
+## Curated Kaggle Release (Recommended)
 
-As defined in `final_project_recyle.ipynb`, the training dataset was assembled from four sources:
+The deduplicated, leakage-free training dataset is hosted on Kaggle under the **MIT License** rather than committed directly to Git:
 
-1. Kaggle: `karansolanki01/garbage-classification`
-2. Kaggle: `hassnainzaidi/garbage-classification`
-3. Kaggle: `asdasdasasdas/garbage-classification`
-4. Locally captured waste photos stored on Google Drive (`drive_*.jpg` in `dataset/metal/`)
+- **Kaggle Dataset:** [efecankara/smart-bin-waste-classification](https://www.kaggle.com/datasets/efecankara/smart-bin-waste-classification)
+- **Leakage-Free Starter & Benchmark Notebook:** [smart-bin-waste-classification-notebook](https://www.kaggle.com/code/efecankara/smart-bin-waste-classification-notebook)
 
-Original third-party Kaggle dataset licenses and redistribution terms are not bundled in this repository. Verify upstream licensing before commercial use or redistribution.
+### Download Locally
 
-## Directory Layout & Image Counts
+```bash
+pip install kagglehub
+python scripts/download_dataset.py --output dataset
+```
 
-The committed `dataset/` folder contains **8,933** preprocessed `224x224` JPEG images (~57 MB total) across six class directories:
+## Dataset Summary (`2,605` Unique `224x224` Images)
 
-| Directory | Total Files | Unique Images (MD5) | Within-Class Exact Duplicates | Source Breakdown |
-|-----------|------------:|--------------------:|------------------------------:|------------------|
-| `dataset/cardboard/` | 1,500 | 403 | 1,097 | 1,500 `kaggle_*` |
-| `dataset/glass/` | 1,500 | 501 | 999 | 1,500 `kaggle_*` |
-| `dataset/metal/` | 1,500 | 494 | 1,006 | 1,416 `kaggle_*`, 84 `drive_*` |
-| `dataset/paper/` | 1,500 | 594 | 906 | 1,500 `kaggle_*` |
-| `dataset/plastic/` | 1,500 | 482 | 1,018 | 1,500 `kaggle_*` |
-| `dataset/trash/` | 1,433 | 137 | 1,296 | 1,433 `kaggle_*` |
-| **Total** | **8,933** | **2,608 global** (2,611 per-class sum) | **6,322** (+3 cross-class) | 8,849 `kaggle_*`, 84 `drive_*` |
+Starting from the original 8,933-file multi-source merge, exact MD5 hashing removed **6,325 within-class duplicates** caused by overlapping Kaggle mirrors of TrashNet and dropped **3 cross-class label conflicts**, leaving **2,605 strictly unique images** indexed in `metadata.csv`:
 
-> **Duplicate note:** Because the three Kaggle datasets overlap substantially (largely mirroring the TrashNet collection), running deterministic background removal across all three produced 6,325 exact file duplicates out of 8,933 JPEGs. Future retraining runs should deduplicate images **before** creating train/validation/test splits to prevent data leakage.
+| `class_id` | Directory / Label | Unique Images | Provenance Breakdown |
+|---:|---|---:|---|
+| 0 | `cardboard` | 403 | TrashNet (MIT), `rembg` black-background composited |
+| 1 | `glass` | 498 | TrashNet (MIT), `rembg` black-background composited |
+| 2 | `metal` | 493 | 409 TrashNet (MIT) + **84 original Babintech chamber captures** |
+| 3 | `paper` | 594 | TrashNet (MIT), `rembg` black-background composited |
+| 4 | `plastic` | 480 | TrashNet (MIT), `rembg` black-background composited |
+| 5 | `trash` | 137 | TrashNet (MIT), `rembg` black-background composited |
+| **Total** | **6 classes** | **2,605** | **2,521 `trashnet_mit_rembg` + 84 `babintech_local_capture`** |
 
-## Preprocessing Pipeline
+## Provenance & Credits
 
-In `final_project_recyle.ipynb`:
+1. **Upstream Base Dataset (2,521 images):** Derived from **TrashNet** by **Gary Thung & Mindy Yang** (Stanford University, [github.com/garythung/trashnet](https://github.com/garythung/trashnet), **MIT License**), segmented with `rembg` onto solid black (`#000000`) `224x224` RGB canvases.
+2. **Original Additions & Curation (84 images + deduplication):** Captured inside an enclosed black bin prototype and curated by the **Babintech** team (**Efe Can Kara**, **Mehmet Yıldız**, and **Yiğit Altundağ**).
 
-1. External Kaggle images have their backgrounds removed via `rembg` and are composited onto a solid black (`(0, 0, 0, 255)`) canvas, converted to RGB, resized to `224x224`, and saved as JPEG.
-2. Locally captured black-chamber Drive images are converted to RGB and resized to `224x224`.
-3. Training uses `ImageDataGenerator` with `rescale=1./255`, `validation_split=0.2`, rotation/shift/shear/zoom/flip augmentation, and `fill_mode='constant', cval=0` so rotated corners remain black.
+## Known Limitations
 
-At inference time (`src/inference/classifier.py`), uploaded images are converted to RGB, resized to `224x224`, scaled by `1/255.0` as `float32`, and expanded to batch shape `(1, 224, 224, 3)`.
-
-## Limitations
-
-- Strongly biased toward single objects on a solid black background under even lighting.
-- High duplicate count across the three merged Kaggle sources means random validation splits overlap with training samples.
-- Third-party image licensing must be verified independently before redistribution.
+- **Domain bias:** Optimized for single centered objects against dark/black backgrounds under controlled lighting; cluttered bright scenes degrade accuracy.
+- **Class imbalance:** `trash` (137 images) is smaller than `paper` (594 images); evaluate using **Macro F1** and per-class recall alongside accuracy.
+- **Historical model note:** The bundled `model/akilli_kutu_model.keras` artifact was originally trained in `final_project_recyle.ipynb` prior to deduplication; use the Kaggle starter notebook and deduplicated `metadata.csv` for clean leakage-free retraining and benchmarking.

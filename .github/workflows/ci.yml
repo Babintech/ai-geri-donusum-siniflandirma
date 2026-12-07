@@ -29,11 +29,11 @@ jobs:
 
     - name: Syntax check
       run: |
-        python -m py_compile app.py classifier.py src/inference/classifier.py
+        python -m py_compile app.py classifier.py src/inference/classifier.py scripts/download_dataset.py
 
     - name: Lint with flake8
       run: |
-        python -m flake8 app.py classifier.py src/ tests/ --count --statistics
+        python -m flake8 app.py classifier.py src/ scripts/ tests/ --count --statistics
 
     - name: Run unit tests
       run: |
