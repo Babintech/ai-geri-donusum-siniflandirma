@@ -1,1 +1,1 @@
-"""Test paketi."""
+"""Unit tests for the waste classification package."""

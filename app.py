@@ -1,134 +1,127 @@
-"""
-Streamlit Web Arayüzü — AI Tabanlı Atık Sınıflandırma Uygulaması.
+"""Local Streamlit web interface for AI-based waste classification.
 
-Bu modül, eğitilmiş derin öğrenme modelini (MobileNetV2) kullanarak kullanıcıların
-yüklediği atık fotoğraflarını sınıflandıran ve doğru geri dönüşüm kutusuna
-yönlendiren etkileşimli bir web kullanıcı arayüzü sunar.
+Run locally with:
+    streamlit run app.py
 """
+
+from __future__ import annotations
 
 from pathlib import Path
-import zipfile
+from PIL import Image, UnidentifiedImageError
 import streamlit as st
-from PIL import Image
 
-# Yeni modül yapısından import
-try:
-    from src.inference.classifier import WasteClassifier
-except ImportError:
-    # Geri uyumluluk: kök klasörden import et
-    from classifier import WasteClassifier
+from src.inference.classifier import (
+    DEFAULT_CLASS_NAMES,
+    WasteClassifier,
+    resolve_model_path,
+)
 
-# --- MODEL KONFİGÜRASYONLARI (Notebook Analiz Sonuçları) ---
-# Uygulama kök dizinini ve olası model dosyası konumlarını belirle
 APP_DIR = Path(__file__).resolve().parent
-MODEL_CANDIDATES = [
-    APP_DIR / "model" / "akilli_kutu_model.keras",
-    APP_DIR / "akilli_kutu_model.keras",
-]
-
-def resolve_model_path() -> Path:
-    """
-    Model dosyasının geçerli konumunu tespit eder.
-
-    Aday dosya yollarını sırasıyla tarar ve geçerli bir zip/.keras arşivi
-    olan ilk dosyayı döndürür. Bulunamazsa varsayılan aday yolunu döner.
-
-    Returns:
-        Path: Bulunan veya varsayılan model dosya yolu.
-    """
-    # Öncelikli olarak mevcut ve geçerli zip arşivi olan model dosyasını ara
-    for candidate in MODEL_CANDIDATES:
-        if candidate.is_file() and zipfile.is_zipfile(candidate):
-            return candidate
-    # Zip doğrulaması geçemese bile mevcut olan ilk aday dosyayı dene
-    for candidate in MODEL_CANDIDATES:
-        if candidate.is_file():
-            return candidate
-    # Dosya henüz indirilmemiş veya taşınmamışsa varsayılan konumu dön
-    return MODEL_CANDIDATES[0]
-
-MODEL_PATH = resolve_model_path()
-
-# Klasörlerin alfabetik dizilimine sadık kalınmış Türkçe karşılıklar:
-# ['cardboard', 'glass', 'metal', 'paper', 'plastic', 'trash']
-CLASSES = ["Karton", "Cam", "Metal", "Kağıt", "Plastik", "Genel Çöp"]
+MODEL_PATH = resolve_model_path(base_dir=APP_DIR)
+CLASSES = list(DEFAULT_CLASS_NAMES)
 TARGET_SIZE = (224, 224)
 
-# Her etkileşimde modelin sıfırdan yüklenip sistemi dondurmaması için cache yapısı kullanıyoruz
+
 @st.cache_resource
-def load_cached_classifier():
-    """
-    WasteClassifier sınıflandırıcı nesnesini başlatır ve Streamlit önbelleğine alır.
-
-    Streamlit'in @st.cache_resource dekoratörü sayesinde model belleğe yalnızca
-    bir kez yüklenir; bu sayede her kullanıcı etkileşiminde gereksiz model yükleme
-    ve gecikmeler engellenir.
-
-    Returns:
-        WasteClassifier: Başlatılmış ve bellekte hazır sınıflandırıcı örneği.
-    """
-    return WasteClassifier(model_path=str(MODEL_PATH), class_names=CLASSES, target_size=TARGET_SIZE)
+def load_cached_classifier(model_path: str) -> WasteClassifier:
+    """Initialize and cache ``WasteClassifier`` across Streamlit reruns."""
+    return WasteClassifier(
+        model_path=model_path,
+        class_names=CLASSES,
+        target_size=TARGET_SIZE,
+    )
 
 
-def main():
-    """
-    Streamlit kullanıcı arayüzü ana akışı.
+def main() -> None:
+    """Render the local Streamlit waste classification interface."""
+    st.set_page_config(
+        page_title="Smart Bin — AI Waste Classification",
+        page_icon="♻️",
+        layout="centered",
+    )
 
-    Sayfa düzenini yapılandırır, model yükleme durumunu kontrol eder,
-    kullanıcıdan görsel yüklemesini alır, tahmin motorunu çalıştırır ve
-    çıkarım sonuçlarını ekranda görüntüler.
-    """
-    # Tarayıcı sekmesi başlığı ve sayfa düzeni ayarları
-    st.set_page_config(page_title="AI Atık Sınıflandırma", page_icon="♻️", layout="centered")
-    
-    # Başlık ve bilgilendirme metni
-    st.title("♻️ Akıllı Hazne Atık Sınıflandırma Sistemi")
-    st.markdown("Eğitilen **MobileNetV2** modelini kullanarak atık türünü gerçek zamanlı tespit edin.")
-    st.write("---")
+    st.title("♻️ Smart Bin — AI Waste Classification")
+    st.markdown(
+        "Classify an uploaded waste photo into one of six categories "
+        "using a locally hosted **MobileNetV2** model."
+    )
+    st.caption(
+        "Note: The model was trained on objects against a black background "
+        "under controlled lighting. Best results are achieved with single "
+        "items on a dark surface."
+    )
+    st.divider()
 
-    # Önbelleğe alınmış sınıflandırıcı modelini yükle
-    try:
-        classifier = load_cached_classifier()
-    except Exception as e:
-        # Model yükleme hatası durumunda kullanıcıya bilgilendirme göster ve dur
-        st.error(f"Model yüklenirken kritik hata: {e}")
-        st.info("Lütfen model dosyasının doğru dizinde ve doğru adda olduğundan emin olun.")
+    model_path = resolve_model_path(base_dir=APP_DIR)
+    if not model_path.is_file():
+        st.error(f"Model file not found at `{model_path}`.")
+        st.info(
+            "Place `akilli_kutu_model.keras` in the `model/` directory "
+            "(or set the `WASTE_MODEL_PATH` environment variable) and "
+            "restart the app."
+        )
         return
 
-    # Dosya Yükleme Alanı — Desteklenen formatlar: JPG, JPEG, PNG
-    uploaded_file = st.file_uploader("Siyah arka planda çekilmiş atık fotoğrafını yükleyin...", type=["jpg", "jpeg", "png"])
+    try:
+        classifier = load_cached_classifier(str(model_path))
+    except Exception as exc:
+        st.error(f"Failed to load model: {exc}")
+        st.info(
+            "Verify that runtime dependencies are installed "
+            "(`pip install -r requirements.txt`) and that "
+            "`model/akilli_kutu_model.keras` is not corrupted."
+        )
+        return
 
-    # Kullanıcı bir dosya yüklediyse analiz adımlarını başlat
-    if uploaded_file is not None:
-        # Görseli RAM'e alıyoruz
+    uploaded_file = st.file_uploader(
+        "Upload a waste image (JPG, JPEG, or PNG)",
+        type=["jpg", "jpeg", "png"],
+    )
+
+    if uploaded_file is None:
+        return
+
+    try:
         image = Image.open(uploaded_file)
-        
-        # Ekranı iki eşit sütuna böl (Sol: Görsel önizleme, Sağ: Analiz sonuçları)
-        col1, col2 = st.columns(2)
-        
-        with col1:
-            # Kullanıcının yüklediği görseli önizle
-            st.image(image, caption="Yüklenen Nesne", use_container_width=True)
-            
-        with col2:
-            st.subheader("Model Analizi")
-            
-            # Tahmin işlemi devam ederken yükleniyor animasyonu göster
-            with st.spinner("Model tahmin yürütüyor..."):
-                try:
-                    # Tahmin motorunu çalıştır
-                    prediction, confidence = classifier.predict(image)
-                    
-                    # Sonuç Ekranı — Tespit edilen sınıf ve yüzde güven skoru
-                    st.success(f"**Tespit Edilen Sınıf:** {prediction}")
-                    st.metric(label="Güven Skoru", value=f"% {confidence:.2f}")
-                    
-                    # Kullanıcı yönlendirme kalkanı — Hangi geri dönüşüm kutusuna atılmalı
-                    st.info(f"Yapay zeka bu nesnenin **{prediction}** kutusuna atılmasını öneriyor.")
-                    
-                except Exception as e:
-                    # Çıkarım sırasında oluşabilecek hataları yakala ve arayüzde bildir
-                    st.error(f"Tahmin işlemi esnasında bir hata oluştu: {e}")
+        image.load()
+    except (UnidentifiedImageError, OSError) as exc:
+        st.error(f"Could not read the uploaded image: {exc}")
+        return
+
+    col1, col2 = st.columns(2)
+    with col1:
+        st.image(
+            image,
+            caption="Uploaded Image",
+            use_container_width=True,
+        )
+
+    with col2:
+        st.subheader("Prediction")
+        with st.spinner("Running inference..."):
+            try:
+                probabilities = classifier.predict_proba(image)
+                prediction = max(
+                    probabilities, key=probabilities.__getitem__
+                )
+                confidence = probabilities[prediction]
+            except Exception as exc:
+                st.error(f"Inference failed: {exc}")
+                return
+
+        st.success(f"**Predicted class:** {prediction}")
+        st.metric(label="Confidence", value=f"{confidence:.2f}%")
+        st.info(f"Recommended bin: **{prediction}**")
+
+        with st.expander("All class scores"):
+            sorted_scores = sorted(
+                probabilities.items(),
+                key=lambda item: item[1],
+                reverse=True,
+            )
+            for label, score in sorted_scores:
+                st.write(f"- **{label}:** {score:.2f}%")
+
 
 if __name__ == "__main__":
     main()

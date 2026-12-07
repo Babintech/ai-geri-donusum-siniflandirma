@@ -1,112 +1,66 @@
-# Katkıda Bulunma
+# Contributing
 
-Bu repository, küçük bir engineering ekibi tarafından sürdürülen bir bitirme
-projesidir. Katkıların odaklı, anlaşılır ve doğrulanabilir olması beklenir.
+Thank you for contributing to **Smart Bin — AI Waste Classification**. Keep changes focused, verifiable, and easy to review.
 
-## Çalışma Akışı
+## Workflow
 
 ```text
-Issue → Branch → Geliştirme → Test → Pull Request → Review → Merge
+Issue -> Branch -> Implement -> Test -> Pull Request -> Review -> Merge
 ```
 
-Bir değişikliğe başlamadan önce ilgili issue'yu inceleyin veya gerekliyse yeni
-bir issue açın. Normal koşullarda `main` branch'ine doğrudan push yapmayın.
+- Check existing issues or open a new one before starting non-trivial changes.
+- Avoid pushing directly to `main`; open a pull request from a descriptive branch:
+  - `feature/...` — new functionality
+  - `fix/...` — bug fixes
+  - `docs/...` — documentation updates
+  - `chore/...` — maintenance and cleanup
+  - `refactor/...` — code restructuring
+  - `test/...` — test coverage additions
 
-## Branch Kullanımı
+## Local Development Setup
 
-Branch adı kısa ve amacını açıklayıcı olmalıdır:
-
-- `feature/...` — yeni özellik
-- `fix/...` — hata düzeltmesi
-- `docs/...` — dokümantasyon
-- `refactor/...` — yapılandırma veya kod iyileştirmesi
-- `test/...` — test değişiklikleri
-
-## Geliştirme ve Test
-
-Runtime bağımlılıklarını kurmak için:
+Install lightweight test and lint tools (no TensorFlow required for unit tests):
 
 ```bash
 python -m venv .venv
-pip install -r requirements.txt
-```
-
-Test ve lint araçlarını kurmak için:
-
-```bash
+source .venv/bin/activate  # Windows: .venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
 ```
 
-Kod değişikliğinden sonra en azından şu kontrolleri çalıştırın:
+To run the local Streamlit app with the trained model (Python 3.11–3.12 recommended):
 
 ```bash
-python -m pytest tests/ -v
-python -m flake8 app.py classifier.py src/ tests/
+pip install -r requirements.txt
+streamlit run app.py
 ```
 
-Modeli yeniden eğiten veya büyük veri seti indiren testler normal test akışına
-eklenmemelidir. Davranış değişiklikleri için hafif ve tekrarlanabilir testler
-ekleyin. Streamlit arayüzünde değişiklik varsa `streamlit run app.py` ile
-uygulamanın başlatılabildiğini de kontrol edin.
+## Verification Before Opening a PR
 
-## Commit'ler
+Run at minimum:
 
-Commit'ler tek bir amaca odaklanmalı ve ne değiştiğini anlatmalıdır. Büyük,
-ilgisiz değişiklikleri aynı commit'te birleştirmeyin.
+```bash
+python -m py_compile app.py classifier.py src/inference/classifier.py
+python -m flake8 app.py classifier.py src/ tests/ --count --statistics
+python -m pytest tests/ -v
+```
 
-## Pull Request
+- Keep unit tests fast, deterministic, and independent of GPU hardware or external downloads.
+- If you modify `app.py`, verify the UI starts locally with `streamlit run app.py` and include a screenshot in the PR description.
 
-PR açıklaması şu soruları yanıtlamalıdır:
+## Commits & Pull Requests
 
-- Ne değişti?
-- Neden değişti?
-- Nasıl test edildi?
-- Davranış veya dokümantasyon nasıl etkilendi?
+- Write clear, scoped commit messages describing what changed and why.
+- Include in your PR description:
+  - What changed and why
+  - How it was tested
+  - Any impact on local setup, inference behavior, or documentation
 
-UI değişikliklerinde ekran görüntüsü, hata düzeltmelerinde tekrarlama ve
-doğrulama adımları ekleyin.
+## AI-Assisted Contributions
 
-## AI Destekli Geliştirme
+Babintech follows the principle: **Think -> Try -> Ask -> Verify -> Explain**.
 
-Babintech çalışma prensibi:
+AI tools are welcome, provided the contributor understands the generated code, verifies it against the repository, runs all checks, and can explain the design choices during review. Do not open PRs with unverified code or generated audit dumps.
 
-**Düşün → Dene → Sor → Doğrula → Açıkla**
+## Historical Contributor Attribution Note
 
-AI ve LLM araçları kullanılabilir. Ancak katkıda bulunan kişi:
-
-- üretilen kodu anlamalı,
-- çıktıyı repository bağlamında doğrulamalı,
-- testleri çalıştırmalı,
-- review sırasında yapılan tercihi açıklayabilmelidir.
-
-Anlaşılmayan veya doğrulanmamış kod merge edilmemelidir.
-
-## İletişim
-
-Issue, PR ve review yorumlarında kısa, açık ve profesyonel bir iletişim
-kullanın. Belirsiz bir teknik veya tarihsel bilgi varsa tahmin etmek yerine
-kanıtını belirtin ya da soru sorun.
-
-## Mehmet Yıldız'ın GitHub Contributor Attribution'ı
-
-Repository Git geçmişinde Mehmet'e ait bir commit bulunmaktadır:
-
-- Commit: `d7a60a2` — `katkı için veri seti yüklenmesi`
-- Author: `mhmety <mehmet.yildiz.bst@gmail.com>`
-- Committer: aynı kimlik
-- PR: [#6](https://github.com/Babintech/ai-geri-donusum-siniflandirma/pull/6)
-- PR başlığı: `katkı için veri seti yüklenmesi`
-- Merge commit: `8d9f88f`
-
-Commit `main` geçmişindedir; dolayısıyla sorun commit'in merge edilmemesi
-değildir. GitHub API commit için author hesabı döndürmemekte ve repository'nin
-contributor API çıktısında `mhmety` görünmemektedir. Bu gözlem, commit'te
-kullanılan `mehmet.yildiz.bst@gmail.com` adresinin Mehmet'in GitHub hesabına
-bağlanmamış, doğrulanmamış veya GitHub tarafından attribution için eşleştirilememiş
-olabileceğini gösterir. Kesin hesap ayarı GitHub kullanıcı hesabından kontrol
-edilmelidir.
-
-Güvenli çözüm, Mehmet'in bu e-posta adresini GitHub hesabına ekleyip doğrulaması
-veya bundan sonraki commit'lerde hesabına bağlı bir GitHub noreply adresi
-kullanmasıdır. Geçmişi rewrite etmek, force push yapmak veya eski commit'leri
-otomatik olarak değiştirmek bu repository için önerilmez.
+Git history contains Mehmet Yıldız's original dataset contribution commit (`d7a60a2` in PR [#6](https://github.com/Babintech/ai-geri-donusum-siniflandirma/pull/6), merged via `8d9f88f`) authored with `mehmet.yildiz.bst@gmail.com`. If a historical commit author does not appear in GitHub's Contributors graph, the safe fix is adding and verifying that email address in the user's GitHub account settings (or using a verified GitHub noreply email for new commits) rather than rewriting repository history.

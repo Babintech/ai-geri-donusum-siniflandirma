@@ -24,7 +24,7 @@ share/python-wheels/
 MANIFEST
 
 # Virtual environments
-.venv
+.venv/
 venv/
 ENV/
 env/
@@ -32,7 +32,7 @@ env/
 env.bak/
 venv.bak/
 
-# IDE
+# IDE / OS
 .vscode/
 .idea/
 *.swp
@@ -46,10 +46,11 @@ venv.bak/
 # Jupyter Notebook
 .ipynb_checkpoints/
 */.ipynb_checkpoints/*
-.ipynb_checkpoints
 
-# Testing
+# Testing & linting
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .coverage
 htmlcov/
 .hypothesis/
@@ -58,17 +59,15 @@ htmlcov/
 # Streamlit
 .streamlit/
 
-# TensorFlow/Keras
+# TensorFlow / Keras
 *.pb
 *.h5
 .keras/
 tf_logs/
 
-# Large files (if any)
+# Archives & temporary files
 *.zip
 *.tar.gz
-
-# Temporary files
 *.tmp
 *.temp
 *.log

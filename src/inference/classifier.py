@@ -1,178 +1,239 @@
-"""
-Atık Sınıflandırma Çıkarım (Inference) Modülü.
+"""Waste classification inference module.
 
-Bu modül, eğitilmiş derin öğrenme modellerini kullanarak atık görsellerini
-sınıflandırmak için gerekli temel soyut sınıfı (BaseClassifier) ve MobileNetV2
-tabanlı somut sınıflandırıcıyı (WasteClassifier) içerir.
+Defines the abstract ``BaseClassifier`` interface, the MobileNetV2-based
+``WasteClassifier`` implementation, and model path resolution helpers for
+local inference.
 """
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+import os
+from pathlib import Path
+from typing import Any, Sequence
+import zipfile
 
 import numpy as np
-from abc import ABC, abstractmethod
-from pathlib import Path
-import zipfile
 from PIL import Image
-import tensorflow as tf
 
+# Alphabetical order matching the training directory layout:
+# ['cardboard', 'glass', 'metal', 'paper', 'plastic', 'trash']
+DEFAULT_CLASS_NAMES: list[str] = [
+    "Cardboard",
+    "Glass",
+    "Metal",
+    "Paper",
+    "Plastic",
+    "Trash",
+]
+
+DEFAULT_MODEL_FILENAME = "akilli_kutu_model.keras"
+
+
+def resolve_model_path(
+    base_dir: Path | None = None,
+    env_var: str = "WASTE_MODEL_PATH",
+) -> Path:
+    """Resolve the local path to the trained ``.keras`` model file.
+
+    Checks the ``WASTE_MODEL_PATH`` environment variable first (if set),
+    then searches standard local locations relative to ``base_dir``.
+
+    Args:
+        base_dir: Repository or application root directory. Defaults to
+            the repository root inferred from this module's location.
+        env_var: Environment variable name for an explicit model path.
+
+    Returns:
+        Resolved ``Path`` to the first valid ``.keras`` archive found,
+        or the default expected path if none exists yet.
+    """
+    override = os.environ.get(env_var, "").strip()
+    if override:
+        return Path(override).expanduser()
+
+    root = (
+        Path(base_dir).resolve()
+        if base_dir is not None
+        else Path(__file__).resolve().parents[2]
+    )
+    candidates = [
+        root / "model" / DEFAULT_MODEL_FILENAME,
+        root / DEFAULT_MODEL_FILENAME,
+    ]
+
+    for candidate in candidates:
+        if candidate.is_file() and zipfile.is_zipfile(candidate):
+            return candidate
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return candidates[0]
 
 
 class BaseClassifier(ABC):
-    """
-    Sınıflandırma modelleri için temel soyut sınıf (Abstract Base Class).
+    """Abstract base class for image classification models."""
 
-    Tüm özel sınıflandırıcılar bu sınıftan türer; model yükleme, görüntü ön işleme
-    ve tahmin arayüzlerini standartlaştırır.
-
-    Attributes:
-        class_names (list[str]): Tahmin edilecek sınıf etiketleri listesi.
-        model (tf.keras.Model | None): Yüklenen TensorFlow/Keras model nesnesi.
-    """
-
-    def __init__(self, class_names: list[str]) -> None:
-        """
-        BaseClassifier sınıfını verilen sınıf etiketleri listesiyle başlatır.
+    def __init__(self, class_names: Sequence[str]) -> None:
+        """Initialize the classifier with ordered output class labels.
 
         Args:
-            class_names (list[str]): Çıktı sınıflarının isimleri.
+            class_names: Non-empty sequence of class names matching the
+                model's softmax output indices.
+
+        Raises:
+            ValueError: If ``class_names`` is empty.
         """
-        self.class_names = class_names
-        self.model: tf.keras.Model | None = None
+        names = list(class_names)
+        if not names:
+            raise ValueError("class_names must contain at least one label.")
+        self.class_names: list[str] = names
+        self.model: Any | None = None
 
     @abstractmethod
-    def load_model(self, model_path: str) -> None:
-        """
-        Model dosyasını diskten yüklemek için soyut metot.
-
-        Args:
-            model_path (str): Yüklenecek model dosyasının dosya yolu.
-        """
-        pass
+    def load_model(self, model_path: str | Path) -> None:
+        """Load model weights from disk."""
 
     @abstractmethod
     def _preprocess_image(self, image: Image.Image) -> np.ndarray:
-        """
-        Girdi görüntüsünü modelin beklediği tensör formatına dönüştüren soyut metot.
+        """Convert a PIL image into a batched model input tensor."""
+
+    def predict_proba(self, image: Image.Image) -> dict[str, float]:
+        """Run inference and return per-class confidence percentages.
 
         Args:
-            image (Image.Image): PIL formatındaki ham girdi görüntüsü.
+            image: Input PIL image.
 
         Returns:
-            np.ndarray: Model tahminine hazır, boyutlandırılmış ve normalize edilmiş tensör.
-        """
-        pass
-
-    def predict(self, image: Image.Image) -> tuple[str, float]:
-        """
-        Girdi görüntüsü üzerinde sınıflandırma tahmini gerçekleştirir.
-
-        Args:
-            image (Image.Image): Tahmin edilecek PIL Image nesnesi.
-
-        Returns:
-            tuple[str, float]: (tahmin_edilen_sinif_adi, guven_yuzdesi) ikilisi.
+            Mapping from class label to confidence percentage in [0, 100].
 
         Raises:
-            ValueError: Model henüz yüklenmemişse fırlatılır.
+            ValueError: If the model is not loaded or its output size
+                does not match ``class_names``.
         """
-        # Modelin belleğe yüklenip yüklenmediğini doğrula
         if self.model is None:
-            raise ValueError("Model henüz yüklenmedi.")
+            raise ValueError("Model is not loaded.")
 
-        # Görüntüyü ön işleme adımlarından geçirerek tensör formatına getir
         processed_img = self._preprocess_image(image)
-        # Model üzerinden çıkarım (inference) gerçekleştirerek olasılık dağılımını al
         predictions = self.model.predict(processed_img)
+        scores = np.asarray(predictions[0], dtype=float)
 
-        # En yüksek olasılık değerine sahip sınıf indeksini belirle (argmax)
-        best_class_idx = np.argmax(predictions[0])
+        if scores.ndim != 1 or len(scores) != len(self.class_names):
+            raise ValueError(
+                f"Model returned {scores.size} class scores, expected "
+                f"{len(self.class_names)}."
+            )
 
-        # İndekse karşılık gelen sınıf adını ve yüzde cinsinden güven skorunu hesapla
-        predicted_class = self.class_names[best_class_idx]
-        confidence = float(predictions[0][best_class_idx]) * 100
+        return {
+            label: float(score) * 100.0
+            for label, score in zip(self.class_names, scores)
+        }
 
-        # Sınıf adı ve güven skorunu döndür
-        return predicted_class, confidence
+    def predict(self, image: Image.Image) -> tuple[str, float]:
+        """Classify an image and return ``(label, confidence_percent)``.
+
+        Args:
+            image: Input PIL image.
+
+        Returns:
+            Tuple containing the highest-scoring class label and its
+            confidence percentage in [0, 100].
+        """
+        probabilities = self.predict_proba(image)
+        best_label = max(probabilities, key=probabilities.__getitem__)
+        return best_label, probabilities[best_label]
 
 
 class WasteClassifier(BaseClassifier):
-    """
-    MobileNetV2 tabanlı atık sınıflandırma modelinin yönetim ve çıkarım sınıfı.
+    """MobileNetV2-based waste classifier for local Keras inference.
 
-    Eğitilmiş Keras modelini (.keras) diskten yükler, ham atık görsellerini
-    MobileNetV2 girdi boyutuna (224x224) ve [0, 1] aralığına normalize ederek
-    tahmin üretir.
-
-    Attributes:
-        model_path (str): Model dosyasının (.keras) disk üzerindeki konumu.
-        target_size (tuple[int, int]): Görüntünün yeniden boyutlandırılacağı (genişlik, yükseklik).
+    Loads a Keras 3 ``.keras`` archive, resizes input images to
+    ``target_size`` (default ``224x224``), normalizes pixels to
+    ``[0.0, 1.0]``, and produces predictions across the configured waste
+    categories.
     """
-    
-    def __init__(self, model_path: str, class_names: list[str], target_size: tuple[int, int] = (224, 224)):
-        """
-        WasteClassifier nesnesini başlatır ve modeli otomatik olarak yükler.
+
+    def __init__(
+        self,
+        model_path: str | Path,
+        class_names: Sequence[str] | None = None,
+        target_size: tuple[int, int] = (224, 224),
+        load_on_init: bool = True,
+    ) -> None:
+        """Initialize ``WasteClassifier`` and optionally load the model.
 
         Args:
-            model_path (str): Eğitilmiş .keras model dosyasının dosya yolu.
-            class_names (list[str]): Tahmin edilecek sınıf etiketleri listesi.
-            target_size (tuple[int, int], optional): Model girdi çözünürlüğü. Varsayılan (224, 224).
+            model_path: Path to the trained ``.keras`` model file.
+            class_names: Ordered class labels. Defaults to
+                ``DEFAULT_CLASS_NAMES``.
+            target_size: ``(width, height)`` input size expected by the
+                model. Defaults to ``(224, 224)``.
+            load_on_init: Whether to load the model immediately during
+                initialization. Defaults to ``True``.
         """
-        super().__init__(class_names=class_names)
-        self.model_path = model_path
+        labels = (
+            DEFAULT_CLASS_NAMES if class_names is None else class_names
+        )
+        super().__init__(class_names=labels)
+        self.model_path = str(model_path)
         self.target_size = target_size
-        
-        # Sınıflandırıcı başlatılırken modeli belirtilen dosya yolundan belleğe yükle
-        self.load_model(self.model_path)
 
-    def load_model(self, model_path: str) -> None:
-        """
-        Verilen dosya yolundaki Keras modelini doğrular ve belleğe yükler.
+        if load_on_init:
+            self.load_model(self.model_path)
+
+    def _load_keras_model(self, model_file: Path) -> Any:
+        """Import TensorFlow lazily and load a ``.keras`` model file."""
+        try:
+            import tensorflow as tf
+        except ImportError as exc:
+            raise RuntimeError(
+                "TensorFlow is not installed. Install runtime dependencies "
+                "with 'pip install -r requirements.txt'."
+            ) from exc
+
+        return tf.keras.models.load_model(str(model_file))
+
+    def load_model(self, model_path: str | Path) -> None:
+        """Validate and load a Keras 3 ``.keras`` archive from disk.
 
         Args:
-            model_path (str): Model dosyasının dosya yolu.
+            model_path: Path to the ``.keras`` file.
 
         Raises:
-            FileNotFoundError: Model dosyası belirtilen konumda bulunamazsa.
-            ValueError: Dosya geçerli bir zip/.keras arşivi değilse.
-            RuntimeError: Model yükleme aşamasında TensorFlow tarafında hata oluşursa.
+            FileNotFoundError: If ``model_path`` does not exist.
+            ValueError: If ``model_path`` is not a valid zip archive.
+            RuntimeError: If TensorFlow is missing or model loading fails.
         """
-        # Dosya yolu nesnesini oluştur ve dosyanın varlığını doğrula
         model_file = Path(model_path)
         if not model_file.is_file():
-            raise FileNotFoundError(f"Model dosyası bulunamadı: {model_file}")
-        # Keras 3 formatı zip tabanlı arşivdir; dosyanın geçerli bir zip arşivi olduğunu doğrula
+            raise FileNotFoundError(f"Model file not found: {model_file}")
         if not zipfile.is_zipfile(model_file):
-            raise ValueError(f"Model dosyası geçersiz .keras arşivi: {model_file}")
+            raise ValueError(
+                f"Model file is not a valid .keras archive: {model_file}"
+            )
 
         try:
-            # TensorFlow/Keras ile modeli diskten belleğe yükle
-            self.model = tf.keras.models.load_model(str(model_file))
-        except Exception as e:
-            # Model yükleme hatasını yakala ve açıklayıcı RuntimeError fırlat
-            raise RuntimeError(f"Model yüklenirken hata oluştu: {e}")
+            self.model = self._load_keras_model(model_file)
+        except RuntimeError:
+            raise
+        except Exception as exc:
+            raise RuntimeError(
+                f"Failed to load model '{model_file}': {exc}"
+            ) from exc
 
-    
-    # Görüntü ön işleme adımları
     def _preprocess_image(self, image: Image.Image) -> np.ndarray:
-        """
-        Görüntüyü MobileNetV2 girdisine ve notebook'taki ön işleme adımlarına hazırlar.
+        """Resize and normalize a PIL image to match training preprocessing.
 
         Args:
-            image (Image.Image): PIL Image formatında ham girdi görüntüsü.
+            image: Raw input PIL image (any color mode).
 
         Returns:
-            np.ndarray: Şekli (1, 224, 224, 3) ve değer aralığı [0.0, 1.0] olan normalize edilmiş tensör.
+            Float32 NumPy array of shape ``(1, height, width, 3)`` with
+            values in ``[0.0, 1.0]``.
         """
-        # Eğer görsel PNG formatında ve saydam arka planlıysa, RGB'ye dönüştürerek alpha kanalını eliyoruz
         if image.mode != "RGB":
             image = image.convert("RGB")
-            
-        # Görseli modelin eğitim boyutu olan 224x224'e ayarladık
-        image = image.resize(self.target_size)
-        # PIL görüntüsünü NumPy tensörüne dönüştür
-        img_array = tf.keras.preprocessing.image.img_to_array(image)
-        
-        # Notebook'taki Veri Önişleme (rescale=1./255) adımı ile eşleme
-        img_array = img_array / 255.0  
-        
-        # Batch boyutu ekleme: (224, 224, 3) -> (1, 224, 224, 3)
-        img_array = np.expand_dims(img_array, axis=0)
-        return img_array
+
+        resized = image.resize(self.target_size)
+        img_array = np.asarray(resized, dtype=np.float32) / 255.0
+        return np.expand_dims(img_array, axis=0)

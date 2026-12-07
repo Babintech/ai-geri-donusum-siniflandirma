@@ -1,117 +1,85 @@
-"""
-Görüntü Ön İşleme (Preprocessing) Birim Testleri.
+"""Unit tests for WasteClassifier image preprocessing."""
 
-Bu modül, atık sınıflandırma modeline giren görsellerin yeniden boyutlandırma,
-RGB renk uzayına dönüştürme, piksel normalizasyonu ve batch boyutu genişletme
-gibi temel veri ön işleme adımlarını test eder.
-"""
-
-import pytest
 import numpy as np
 from PIL import Image
-from pathlib import Path
-import sys
+import pytest
 
-# Proje ana dizinini ve src klasörünü Python arama yoluna (sys.path) ekle
-sys.path.insert(0, str(Path(__file__).parent.parent))
+from src.inference.classifier import DEFAULT_CLASS_NAMES, WasteClassifier
 
-from src.inference.classifier import WasteClassifier
+
+@pytest.fixture
+def classifier() -> WasteClassifier:
+    """Create a WasteClassifier instance without loading weights."""
+    return WasteClassifier(
+        model_path="unused.keras",
+        class_names=DEFAULT_CLASS_NAMES,
+        target_size=(224, 224),
+        load_on_init=False,
+    )
 
 
 class TestPreprocessing:
-    """
-    Görüntü ön işleme adımlarının doğruluğunu test eden sınıf.
-    
-    Görüntü boyutları, renk kanalları, piksel değer aralıkları ve
-    tensör şekillerinin model beklentileriyle tam uyumunu denetler.
-    """
-    
-    @pytest.fixture
-    def test_classifier(self):
-        """
-        Test için sınıflandırıcı örneği fixture'ı.
-        
-        Modeli test etmek için kullanılabilecek mock/örnek nesne sağlar.
-        Birim testlerde gerçek disk modelinin yüklenmesini önlemek için None döner.
-        """
-        # Modeli test etmek için kullanılabilecek mock oluştur
-        # Gerçek model yüklememek için
-        return None
-    
-    def test_image_resize(self):
-        """
-        Görüntü boyutlandırma ve renk modu kontrolü.
-        
-        Görüntü nesnesinin boyut ve RGB mod özelliklerinin korunduğunu test eder.
-        """
-        # 100x100 boyutunda kırmızı test görüntüsü oluştur
-        test_image = Image.new('RGB', (100, 100), color='red')
-        
-        # Boyut ve renk modunu doğrula
-        assert test_image.size == (100, 100)
-        assert test_image.mode == 'RGB'
-    
-    def test_rgb_conversion(self):
-        """
-        RGBA formatından RGB formatına dönüştürme kontrolü.
-        
-        Saydamlık (alpha) kanalı içeren PNG ve RGBA formatındaki görsellerin
-        3 kanallı standart RGB formatına başarıyla dönüştürüldüğünü doğrular.
-        """
-        # 4 kanallı RGBA (saydamlık içeren) test görüntüsü oluştur
-        rgba_image = Image.new('RGBA', (100, 100), color=(255, 0, 0, 255))
-        
-        # Alpha kanalını eleyerek RGB formatına dönüştür
-        rgb_image = rgba_image.convert('RGB')
-        
-        # Dönüştürülen görselin modunu ve boyutlarını doğrula
-        assert rgb_image.mode == 'RGB'
-        assert rgb_image.size == (100, 100)
-    
-    def test_normalization_range(self):
-        """
-        Piksel normalizasyonu aralık kontrolü.
-        
-        0-255 tamsayı piksel değerlerinin 255.0'a bölünerek [0.0, 1.0] aralığında
-        ondalıklı (float32) değerlere ölçeklendiğini doğrular.
-        """
-        # 0-255 aralığında rastgele uint8 piksel dizisi (tensör) oluştur
-        array = np.random.randint(0, 256, (224, 224, 3), dtype=np.uint8)
-        
-        # Normalizasyon adımı: piksel değerlerini 0.0 - 1.0 aralığına ölçekle
-        normalized = array.astype(np.float32) / 255.0
-        
-        # Sonucun kesinlikle 0.0 ile 1.0 aralığında olduğunu doğrula
-        assert normalized.min() >= 0.0
-        assert normalized.max() <= 1.0
-    
-    def test_batch_expansion(self):
-        """
-        Batch boyutu genişletme kontrolü.
-        
-        Tekil görüntü tensörünün (224, 224, 3) başına batch boyutu eklenerek
-        Keras/TensorFlow girdi şekli olan (1, 224, 224, 3) formuna getirildiğini doğrular.
-        """
-        # Tek bir görüntü tensörü oluştur: (224, 224, 3)
-        array = np.random.rand(224, 224, 3).astype(np.float32)
-        
-        # Eksen 0'a batch boyutu ekle
-        batched = np.expand_dims(array, axis=0)
-        
-        # Elde edilen tensör şeklinin (1, 224, 224, 3) olduğunu doğrula
-        assert batched.shape == (1, 224, 224, 3)
-    
-    def test_class_mapping_order(self):
-        """
-        Sınıf haritalaması ve sıralama kontrolü.
-        
-        Modelin alfabetik klasör düzenine göre eğitilen sınıf sırasının
-        (cardboard -> Karton, glass -> Cam...) tutarlı olduğunu doğrular.
-        """
-        # Modelin İngilizce klasör alfabetik dizilimine sadık kalınmış Türkçe karşılıkları
-        classes = ["Karton", "Cam", "Metal", "Kağıt", "Plastik", "Genel Çöp"]
-        
-        # Sınıf listesinin 6 elemanlı olduğunu ve ilk iki sınıfın sırasını doğrula
-        assert len(classes) == 6
-        assert classes[0] == "Karton"
-        assert classes[1] == "Cam"
+    """Verify WasteClassifier._preprocess_image behavior."""
+
+    def test_resize_and_batch_shape(self, classifier: WasteClassifier) -> None:
+        """Non-224x224 RGB images resize to (1, 224, 224, 3) float32."""
+        image = Image.new("RGB", (640, 480), color=(128, 64, 32))
+        tensor = classifier._preprocess_image(image)
+
+        assert tensor.shape == (1, 224, 224, 3)
+        assert tensor.dtype == np.float32
+
+    def test_rgba_conversion_to_rgb(self, classifier: WasteClassifier) -> None:
+        """4-channel RGBA images drop the alpha channel during conversion."""
+        rgba_image = Image.new("RGBA", (100, 100), color=(255, 0, 0, 128))
+        tensor = classifier._preprocess_image(rgba_image)
+
+        assert tensor.shape == (1, 224, 224, 3)
+        assert np.allclose(tensor[0, 0, 0], [1.0, 0.0, 0.0])
+
+    def test_grayscale_conversion_to_rgb(
+        self, classifier: WasteClassifier
+    ) -> None:
+        """Single-channel grayscale images expand cleanly to 3 RGB channels."""
+        gray_image = Image.new("L", (64, 64), color=255)
+        tensor = classifier._preprocess_image(gray_image)
+
+        assert tensor.shape == (1, 224, 224, 3)
+        assert np.allclose(tensor, 1.0)
+
+    def test_normalization_bounds(self, classifier: WasteClassifier) -> None:
+        """Pixel values map from [0, 255] into [0.0, 1.0]."""
+        black = classifier._preprocess_image(
+            Image.new("RGB", (32, 32), color=(0, 0, 0))
+        )
+        white = classifier._preprocess_image(
+            Image.new("RGB", (32, 32), color=(255, 255, 255))
+        )
+
+        assert black.min() == pytest.approx(0.0)
+        assert black.max() == pytest.approx(0.0)
+        assert white.min() == pytest.approx(1.0)
+        assert white.max() == pytest.approx(1.0)
+
+    def test_custom_target_size(self) -> None:
+        """Custom target_size controls the spatial output dimensions."""
+        custom = WasteClassifier(
+            model_path="unused.keras",
+            target_size=(128, 96),
+            load_on_init=False,
+        )
+        tensor = custom._preprocess_image(Image.new("RGB", (50, 50)))
+
+        # PIL resize takes (width, height) -> NumPy shape is (height, width)
+        assert tensor.shape == (1, 96, 128, 3)
+
+    def test_default_class_order(self) -> None:
+        """Default class labels match alphabetical training folder order."""
+        assert DEFAULT_CLASS_NAMES == [
+            "Cardboard",
+            "Glass",
+            "Metal",
+            "Paper",
+            "Plastic",
+            "Trash",
+        ]

@@ -1,284 +1,172 @@
-# Akıllı Kutu — AI Tabanlı Atık Sınıflandırma Sistemi
+# Smart Bin — AI Waste Classification
 
-Akıllı Kutu, yüklenen atık görüntülerini altı sınıfa ayıran MobileNetV2 tabanlı bir
-prototiptir. Proje, geri dönüşüm süreçlerinde otomatik atık sınıflandırmasının
-uygulanabilirliğini araştırmak ve göstermek amacıyla geliştirilmiştir.
+MobileNetV2-based image classifier and local Streamlit demo for sorting waste into six recycling categories. Originally developed as a university capstone project and maintained under [Babintech](https://github.com/Babintech).
 
-## Genel Bakış
+## Overview
 
-Streamlit arayüzü bir görüntü yüklenmesini bekler, görüntüyü modelin giriş biçimine
-dönüştürür ve tahmin edilen sınıf ile confidence score değerini gösterir. Uygulama
-web kamerası veya sürekli video akışı üzerinde inference yapmaz.
+The local Streamlit web app accepts a single uploaded waste photo (`JPG`, `JPEG`, or `PNG`), preprocesses it to match the training pipeline, and outputs the predicted waste category along with per-class confidence scores. It operates on uploaded images rather than live webcam or video streams.
 
-Desteklenen sınıflar:
+Supported classes (ordered alphabetically to match the training directory indices):
 
-- Karton (`cardboard`)
-- Cam (`glass`)
-- Metal (`metal`)
-- Kağıt (`paper`)
-- Plastik (`plastic`)
-- Genel çöp (`trash`)
+| Index | Directory | Class Label |
+|------:|-----------|-------------|
+| 0 | `cardboard` | Cardboard |
+| 1 | `glass` | Glass |
+| 2 | `metal` | Metal |
+| 3 | `paper` | Paper |
+| 4 | `plastic` | Plastic |
+| 5 | `trash` | Trash |
 
-## Projenin Geçmişi
+## Local Setup & Usage
 
-Proje, Babintech'in üç kurucu üyesi tarafından üniversite bitirme projesi olarak
-geliştirildi. Daha sonra Babintech GitHub organizasyonuna transfer edildi ve
-bakımı burada sürdürülmeye devam ediyor.
+This application is intended to run locally on your machine.
 
-Orijinal katkılar:
+### Prerequisites
 
-- **Efe Can Kara:** model geliştirme, eğitim ve değerlendirme
-- **Yiğit Altundağ:** Streamlit arayüzü ve deployment çalışmaları
-- **Mehmet Yıldız:** projeye ek veri seti yüklenmesi
+- **Python 3.11 or 3.12** (recommended for TensorFlow 2.20+ wheel compatibility)
+- The trained model file at `model/akilli_kutu_model.keras` (included in this repository)
 
-Mehmet Yıldız'ın GitHub contributor listesinde görünmemesiyle ilgili teknik
-inceleme [CONTRIBUTING.md](CONTRIBUTING.md) ve bu repository'nin Git geçmişinde
-belgelenmiştir. Contributor listesi, proje dokümantasyonundaki tarihsel katkı
-attribution'ından ayrı bir GitHub görünümüdür.
-
-## Mimari ve Model
-
-```text
-Yüklenen görüntü
-        |
-RGB dönüşümü, 224x224 resize, /255 normalizasyonu
-        |
-MobileNetV2 + GlobalAveragePooling2D + Dropout(0.5)
-        |
-Dense(6, softmax)
-        |
-Sınıf ve confidence score
-```
-
-- Girdi boyutu: `224x224x3`
-- Backbone: ImageNet ağırlıklı MobileNetV2
-- Eğitim: önce dondurulmuş backbone, ardından son katmanların fine-tuning işlemi
-- Fine-tuning öğrenme hızı: notebook kodunda `1e-5`
-- Model dosyası: `model/akilli_kutu_model.keras`
-
-## Veri Seti ve Ön İşleme
-
-Veri seti yerel sınıf verileri ile Kaggle kaynaklarından derlenmiştir. Notebook,
-her sınıf için en fazla 1500 örnek kullanılacak şekilde dengeleme uygular.
-Bu ifade bir üst sınırdır; tüm sınıfların tam olarak aynı sayıda örneğe sahip
-olduğu anlamına gelmez.
-
-Eğitim pipeline'ında görülen başlıca adımlar:
-
-- **Dosya konumu**: `model/akilli_kutu_model.keras`
-- **Boyut**: Yaklaşık 13 MB (MobileNetV2 + başlık)
-- **Framework**: TensorFlow 2.16+
-- **Python**: 3.11+
-
-Sınıf klasörleri ve veri kaynakları hakkında ayrıntılar için
-[data/README.md](data/README.md) dosyasına bakın. Üçüncü taraf veri setlerinin
-lisans ve yeniden dağıtım koşulları ayrıca kontrol edilmelidir.
-
-## Değerlendirme ve Sonuçlar
-
-Notebook kodu eğitim sırasında `val_accuracy` metriğini izliyor ve validation
-subset'i üzerinden confusion matrix ile classification report üretiyor.
-Notebook açıklamasında fine-tuning sonrasında yaklaşık `%93+` seviyesinde bir
-sonuç raporlanıyor. Bu değer, notebook'ta raporlanan deney sonucudur; bağımsız
-bir test seti accuracy değeri olarak adlandırılmamıştır. Notebook'un kayıtlı
-çıktılarında final classification report'un sayısal çıktısı bulunmadığı için
-precision, recall ve F1 için ek kesin değer verilmemektedir.
-
-Proje demosunda veri seti dışında seçilen çeşitli atık görselleriyle yapılan
-denemelerde model doğru sınıflandırmalar üretmiş, bu örneklerde confidence score
-değerleri yaklaşık `%92-%99` aralığında gözlemlenmiştir. Bu değerler kontrollü
-demo gözlemleridir; bağımsız bir test seti üzerindeki accuracy metriği olarak
-değerlendirilmemelidir.
-
-### Bilinen Sınırlamalar
-
-- Model siyah arka plan ve kontrollü ışık koşullarına göre hazırlanmıştır.
-- Karışık veya birden fazla materyal içeren atıklar daha zor sınıflandırılabilir.
-- Notebook ve demo sonuçları, gerçek dünya performansının kapsamlı bir ölçümü
-  değildir.
-- Sınıflar ve veri kaynakları, gerçek dünyadaki tüm atık çeşitliliğini temsil etmez.
-
-## Demo
-
-- [Streamlit Community Cloud uygulaması](https://final-project-recycle-classification-p7qvxat9uoyxzkzjazn5ib.streamlit.app/)
-- [Proje tanıtım videosu](https://youtu.be/TyzawMWt5Sc?si=ukQ2pQva0srhl850)
-
-## Kurulum
+### Installation
 
 ```bash
 git clone https://github.com/Babintech/ai-geri-donusum-siniflandirma.git
 cd ai-geri-donusum-siniflandirma
+
 python -m venv .venv
 
-# Windows
-.venv\Scripts\activate
+# Linux / macOS
+source .venv/bin/activate
 
-# macOS / Linux
-# source .venv/bin/activate
+# Windows (PowerShell)
+# .venv\Scripts\Activate.ps1
 
 pip install -r requirements.txt
 ```
 
-Model dosyasının `model/akilli_kutu_model.keras` konumunda bulunduğundan emin
-olun. Notebook ile eğitim veya yeniden değerlendirme yapılacaksa ek notebook
-bağımlılıkları ve Google Colab/Drive adımları notebook içinde takip edilmelidir.
-
-## Kullanım
-
-Streamlit uygulamasını başlatın:
+### Run the Streamlit App Locally
 
 ```bash
 streamlit run app.py
 ```
 
-Ardından siyah arka planlı bir atık görüntüsü yükleyin. Uygulama, yüklenen
-görüntü üzerinde sınıflandırma yapar ve sonucu confidence score ile birlikte
-gösterir.
+By default, the app loads `model/akilli_kutu_model.keras`. To point to weights stored elsewhere, set `WASTE_MODEL_PATH`:
 
-Programatik kullanım:
+```bash
+WASTE_MODEL_PATH=/path/to/akilli_kutu_model.keras streamlit run app.py
+```
+
+### Programmatic Inference
 
 ```python
 from PIL import Image
-from classifier import WasteClassifier
+from src.inference.classifier import WasteClassifier
 
-classifier = WasteClassifier(
-    model_path="model/akilli_kutu_model.keras",
-    class_names=["Karton", "Cam", "Metal", "Kağıt", "Plastik", "Genel Çöp"],
-)
+classifier = WasteClassifier(model_path="model/akilli_kutu_model.keras")
 
-prediction, confidence = classifier.predict(Image.open("waste_sample.jpg"))
-print(prediction, confidence)
+image = Image.open("sample.jpg")
+label, confidence = classifier.predict(image)
+print(f"{label} ({confidence:.2f}%)")
+
+# Full per-class score breakdown:
+scores = classifier.predict_proba(image)
 ```
 
-### Testleri Çalıştırma
+> A backward-compatibility shim is kept at root `classifier.py` (`from classifier import WasteClassifier`).
 
-Birim testleri ve ön işleme kontrollerini çalıştırmak için:
+## Model Architecture
+
+```text
+Input Image (RGB, 224x224x3, rescaled to [0, 1])
+        │
+        ▼
+MobileNetV2 (ImageNet weights, include_top=False)
+        │
+        ▼
+GlobalAveragePooling2D
+        │
+        ▼
+Dropout(0.5)
+        │
+        ▼
+Dense(6, activation="softmax")
+```
+
+- **Parameters:** 2,265,670 total (2,257,984 backbone + 7,686 classification head)
+- **Training strategy** (`final_project_recyle.ipynb`):
+  1. **Stage 1 (frozen backbone):** `Adam(lr=1e-3)` with `EarlyStopping` and `ModelCheckpoint` monitoring `val_accuracy`
+  2. **Stage 2 (fine-tuning):** Unfroze the top layers of MobileNetV2 (`base_model.layers[100:]`) with `Adam(lr=1e-5)`
+- **Model artifact:** `model/akilli_kutu_model.keras` (~24 MB, Keras 3.13.2 / TensorFlow 2.20.0 zip archive)
+- **Computation graph:** [akilli_kutu_model_computation_graph.png](akilli_kutu_model_computation_graph.png)
+
+## Dataset & Preprocessing
+
+The training notebook (`final_project_recyle.ipynb`) combines three Kaggle garbage-classification datasets with locally captured photos from Google Drive, removes backgrounds with `rembg`, composites items onto a solid black background (`#000000`), and caps each class folder at up to 1,500 images (`224x224` JPEGs).
+
+During training, `ImageDataGenerator` applies `rescale=1./255` and geometric augmentation (rotation, shift, shear, zoom, horizontal flip) with `fill_mode="constant"` and `cval=0` to preserve the black background.
+
+See [data/README.md](data/README.md) for per-class image counts, source details, duplicate observations, and third-party licensing caveats.
+
+## Evaluation & Known Limitations
+
+- **Validation results:** The training notebook narrative reports reaching `~93%+` validation accuracy after fine-tuning (`80/20` train/validation split via `ImageDataGenerator`). Because the final fine-tuning cell and classification report outputs were not saved in the committed `.ipynb` file, exact per-class precision, recall, and F1 numbers are not claimed here.
+- **Graduation demo:** During the original university capstone demo ([project showcase video](https://youtu.be/TyzawMWt5Sc)), test samples achieved high confidence predictions (`~92%–99%`). Those were controlled demonstration checks, not an independent holdout test benchmark.
+- **Limitations:**
+  - Trained specifically for a dark/black bin chamber with controlled lighting; cluttered or bright backgrounds degrade accuracy.
+  - Multi-material or occluded waste items are harder to classify reliably.
+  - The six classes do not cover all real-world waste streams (e.g., organic waste, e-waste, textiles).
+  - The committed `dataset/` directory contains cross-source duplicate images across Kaggle mirrors (documented in [data/README.md](data/README.md)), which can inflate validation scores under random splits.
+
+## Testing & Development
+
+Lightweight unit tests and linting do not require TensorFlow or a GPU:
 
 ```bash
-# Pytest ile tüm testleri çalıştır
-pytest tests/ -v
-
-# Söz dizimi ve import doğrulaması
+pip install -r requirements-dev.txt
 python -m py_compile app.py classifier.py src/inference/classifier.py
+python -m flake8 app.py classifier.py src/ tests/ --count --statistics
+python -m pytest tests/ -v
 ```
 
-### Eğitim ve Değerlendirme
-
-Modeli yeniden eğitmek veya değerlendirmek için not defteri kullanılır:
-
-```bash
-# Google Colab'da: notebooks/training_experiments.ipynb
-```
-
-Not defteri aşağıdaki bölümleri içerir:
-- Veri seti kurulumu
-- Ön işleme ve artırma
-- Model eğitimi
-- Değerlendirme
-- Sonuç görselleştirmesi
-
-## Proje Yapısı
+## Project Structure
 
 ```text
 .
-├── .github/workflows/ci.yml
-├── app.py
-├── classifier.py                 # src.inference için geriye dönük uyumluluk katmanı
-├── data/README.md
-├── dataset/
-│   ├── cardboard/                  # Karton görüntüleri
-│   ├── glass/                      # Cam görüntüleri
-│   ├── metal/                      # Metal görüntüleri
-│   ├── paper/                      # Kağıt görüntüleri
-│   ├── plastic/                    # Plastik görüntüleri
-│   └── trash/                      # Çöp görüntüleri
-├── model/
-│   └── akilli_kutu_model.keras     # Eğitilmiş model
-├── notebooks/
-│   └── training_experiments.ipynb  # Eğitim ve deney not defteri
+├── .github/workflows/ci.yml                 # GitHub Actions syntax, lint, and unit test CI
+├── app.py                                   # Local Streamlit web interface
+├── classifier.py                            # Backward-compatibility re-export shim
 ├── src/
-│   └── inference/                  # Inference yardımcıları
+│   └── inference/
+│       └── classifier.py                    # BaseClassifier, WasteClassifier, model path resolver
 ├── tests/
-├── CONTRIBUTING.md
-├── LICENSE
-├── requirements.txt
-├── requirements-dev.txt
-└── runtime.txt
+│   ├── test_inference.py                    # Model loading, inference, and archive integrity tests
+│   └── test_preprocessing.py                # Image resizing, RGB conversion, and normalization tests
+├── model/
+│   └── akilli_kutu_model.keras              # Trained MobileNetV2 Keras 3 model (~24 MB)
+├── data/
+│   └── README.md                            # Dataset documentation, counts, and caveats
+├── dataset/                                 # Preprocessed black-background training images (6 classes)
+├── final_project_recyle.ipynb               # Google Colab training and evaluation notebook
+├── akilli_kutu_model_computation_graph.png  # Exported model layer graph
+├── requirements.txt                         # Local runtime dependencies (Streamlit + TensorFlow)
+├── requirements-dev.txt                     # Lightweight test and lint dependencies
+├── CONTRIBUTING.md                          # Contribution workflow and standards
+└── LICENSE                                  # MIT License
 ```
 
-## Tekrarlanabilirlik
+## Attribution & Project History
 
-### Ortam Kurulumu
+This project was originally built as a university capstone by the three founders of **Babintech** and later transferred to the Babintech GitHub organization:
 
-Tüm ortamlarda tutarlı sonuçlar için:
+- **Efe Can Kara** — Model architecture, training pipeline, fine-tuning, and evaluation
+- **Yiğit Altundağ** — Streamlit user interface and original graduation demo deployment
+- **Mehmet Yıldız** — Additional dataset contribution and code documentation
 
-```bash
-# Sanal ortam oluştur
-python -m venv .venv
-source .venv/bin/activate  # veya .venv\Scripts\activate (Windows)
+> For technical notes on GitHub contributor graph attribution for historical commits, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-# Kesin sürümlerde yükle
-pip install -r requirements.txt
-```
+## Contributing
 
-### Dataset Hazırlama
+See [CONTRIBUTING.md](CONTRIBUTING.md) for branch naming, testing expectations, and pull request guidelines.
 
-Dataset otomatik olarak `dataset/` klasöründe mevcuttur:
+## License
 
-```python
-# Not defterinde
-dataset_path = "dataset"
-# 6 sınıf klasörü otomatik yüklenir
-```
-
-### Training/Evaluation Süreci
-
-Aynı sonuçlar elde etmek için:
-
-1. Not defterini (`notebooks/training_experiments.ipynb`) açın
-2. Hücreleri sırayla çalıştırın
-3. Random seed ayarı yapılmıştır
-4. Colab ortamında (GPU) çalıştırılması önerilir
-
-### Gerekli Artifact'ler
-
-- ✅ Model dosyası: `model/akilli_kutu_model.keras` (Git LFS ile)
-- ✅ Dataset: `dataset/` klasörü (versiyon kontrollü)
-- ✅ Not defteri: `notebooks/training_experiments.ipynb` (çıktı korunur)
-
-## Gelecek Çalışmalar
-
-Potansiyel iyileştirme alanları:
-
-- **Model Performansı**: Daha ileri mimariler (EfficientNet, Vision Transformers) test edilebilir
-- **Domain Adaption**: Açık ortam ve değişken ışık koşulları için fine-tuning
-- **Real-time Deployment**: Edge cihazlara model aktarımı (TensorFlow Lite, ONNX)
-- **Ensemble Modeller**: Çoklu model kombinasyonu güvenilirliği artırabilir
-- **Sınıf Genişleme**: Yeni atık kategorileri ekleme
-- **Inference Optimizasyonu**: Model quantization ve compression
-- **Multi-modal Input**: Video veya 3D kameralardan gelen veri destekleme
-
-## Katkıda Bulunanlar
-
-### Orijinal Bitirme Projesi Katkıları
-
-| Katkılayan | Rol |
-|-----------|-----|
-| **Efe Can Kara** | Model geliştirme, eğitim, değerlendirme |
-| **Yiğit Altundağ** | Streamlit arayüzü, deployment |
-| **Sınıf Katkısı** | Veri seti derlemesi |
-| **Mehmet Yıldız** | Ek Kaggle veri seti desteği |
-
-### Babintech Bakım ve Geliştirme
-
-Proje, Babintech GitHub organizasyonuna transfer edildikten sonra, profesyonel mühendislik standartlarına uygun şekilde bakım ve geliştirilmektedir.
-
-## Katkıda Bulunma
-
-Katkı akışı ve GitHub attribution incelemesi için
-[CONTRIBUTING.md](CONTRIBUTING.md) dosyasını okuyun.
-
-## Lisans
-
-Proje [MIT License](LICENSE) ile yayımlanmıştır. Veri setlerindeki üçüncü taraf
-içerikler için ilgili kaynakların lisans koşulları geçerlidir.
+Code in this repository is licensed under the [MIT License](LICENSE). Third-party datasets referenced in `final_project_recyle.ipynb` and `dataset/` remain subject to their respective original licenses.

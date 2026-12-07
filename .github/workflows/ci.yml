@@ -1,4 +1,4 @@
-name: CI — Temel Kontroller
+name: CI
 
 on:
   push:
@@ -11,41 +11,30 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ['3.11']
+        python-version: ['3.11', '3.12']
 
     steps:
     - uses: actions/checkout@v4
-    
-    - name: Python ${{ matrix.python-version }} ayarla
-      uses: actions/setup-python@v4
+
+    - name: Set up Python ${{ matrix.python-version }}
+      uses: actions/setup-python@v5
       with:
         python-version: ${{ matrix.python-version }}
         cache: 'pip'
-    
-    - name: Bağımlılıkları yükle
+
+    - name: Install development dependencies
       run: |
         python -m pip install --upgrade pip
         pip install -r requirements-dev.txt
-    
-    - name: Python söz dizimi ve import kontrolü
+
+    - name: Syntax check
       run: |
-        python -m py_compile app.py classifier.py
-        python -m py_compile src/inference/classifier.py
-    
-    - name: Linting — Temel stil kontrolleri
-      continue-on-error: true
+        python -m py_compile app.py classifier.py src/inference/classifier.py
+
+    - name: Lint with flake8
       run: |
-        python -m flake8 app.py classifier.py src/ tests/ \
-          --count \
-          --select=E9,F63,F7,F82 \
-          --show-source \
-          --statistics
-    
-    - name: Testleri çalıştır
+        python -m flake8 app.py classifier.py src/ tests/ --count --statistics
+
+    - name: Run unit tests
       run: |
         python -m pytest tests/ -v --tb=short
-    
-    - name: Streamlit app başlatabilirliğini kontrol et
-      continue-on-error: true
-      run: |
-        timeout 10 streamlit run app.py --logger.level=error || true
