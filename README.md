@@ -2,6 +2,8 @@
 
 MobileNetV2-based image classifier and local Streamlit demo for sorting waste into six recycling categories. Originally developed as a university capstone project and maintained under [Babintech](https://github.com/Babintech).
 
+**Demo Video (1080p60, 1:49):** [Watch technical walkthrough on YouTube](https://youtu.be/Q9PYTR-B6Wk)
+
 ## Overview
 
 The local Streamlit web app accepts a single uploaded waste photo (`JPG`, `JPEG`, or `PNG`), preprocesses it to match the training pipeline, and outputs the predicted waste category along with per-class confidence scores. It operates on uploaded images rather than live webcam or video streams.
@@ -117,7 +119,7 @@ The dataset combines 2,521 `rembg` black-background preprocessed images derived 
 ## Evaluation & Known Limitations
 
 - **Validation results:** The training notebook narrative reports reaching `~93%+` validation accuracy after fine-tuning (`80/20` train/validation split via `ImageDataGenerator`). Because the final fine-tuning cell and classification report outputs were not saved in the committed `.ipynb` file, exact per-class precision, recall, and F1 numbers are not claimed here.
-- **Graduation demo:** During the original university capstone demo ([project showcase video](https://youtu.be/TyzawMWt5Sc)), test samples achieved high confidence predictions (`~92%–99%`). Those were controlled demonstration checks, not an independent holdout test benchmark.
+- **Graduation demo:** During the original university capstone demo ([project showcase video](https://youtu.be/Q9PYTR-B6Wk)), test samples achieved high confidence predictions (`~92%–99%`). Those were controlled demonstration checks, not an independent holdout test benchmark.
 - **Limitations:**
   - Trained specifically for a dark/black bin chamber with controlled lighting; cluttered or bright backgrounds degrade accuracy.
   - Multi-material or occluded waste items are harder to classify reliably.
